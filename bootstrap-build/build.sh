@@ -16,9 +16,11 @@ REF="${TERMUX_PACKAGES_REF:-master}"
 mkdir -p "$OUT"
 [ -d termux-packages ] || git clone --depth 1 --branch "$REF" https://github.com/termux/termux-packages.git
 cd termux-packages
-# The builder container runs as a different uid than the CI runner: let it write the
-# bootstrap zip and output/*.deb back into this checkout.
-mkdir -p output && chmod -R a+rwX .
+mkdir -p output
+# The builder container's AppArmor profile only allows writes under termux-packages/output/,
+# so build-bootstraps.sh must drop the finished zip there instead of the checkout root.
+sed -i 's|mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"|mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/output/"|' scripts/build-bootstraps.sh
+grep -q 'bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/output/"' scripts/build-bootstraps.sh || { echo "build-bootstraps patch failed" >&2; exit 1; }
 
 # Point every build at our package name (this changes TERMUX_PREFIX for all packages).
 sed -i "s|^TERMUX_APP__PACKAGE_NAME=.*|TERMUX_APP__PACKAGE_NAME=\"$APP_PACKAGE\"|" scripts/properties.sh
@@ -39,8 +41,8 @@ for arch in $ARCHS; do
   # build-bootstraps.sh compiles every bootstrap package from source for our prefix.
   retry ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$arch"
   retry ./scripts/run-docker.sh ./build-package.sh -a "$arch" $PACKAGES
-  [ -s "bootstrap-$arch.zip" ] || { echo "bootstrap-$arch.zip was not produced" >&2; exit 1; }
-  mv "bootstrap-$arch.zip" "$OUT/"
+  [ -s "output/bootstrap-$arch.zip" ] || { echo "bootstrap-$arch.zip was not produced" >&2; exit 1; }
+  mv "output/bootstrap-$arch.zip" "$OUT/"
 done
 
 mkdir -p "$OUT/apt/pool"
