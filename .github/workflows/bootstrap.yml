@@ -16,10 +16,30 @@ jobs:
           BASE_URL: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}
           CI: "true"
         run: bash fetch_native_tools.sh && bash build.sh
-      - uses: softprops/action-gh-release@v2
+      - name: Keep build output as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ inputs.tag }}
-          files: |
-            bootstrap-build/out/*.zip
-            bootstrap-build/out/manifest.json
-            bootstrap-build/out/apt/pool/*
+          name: bootstrap-out
+          path: bootstrap-build/out
+          retention-days: 7
+          compression-level: 0
+      - name: Publish release (throttled, retried)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -e
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "$TAG" --notes "Sazande Studio bootstrap"
+          up() {
+            for i in 1 2 3 4 5 6 7 8; do
+              gh release upload "$TAG" "$1" --clobber && return 0
+              echo "retry $i for $1"; sleep $((i*30))
+            done
+            return 1
+          }
+          for f in bootstrap-build/out/apt/pool/* bootstrap-build/out/*.zip bootstrap-build/out/manifest.json; do
+            [ -f "$f" ] || continue
+            up "$f"; sleep 2
+          done
+          gh release edit "$TAG" --draft=false --latest
