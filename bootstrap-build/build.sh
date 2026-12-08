@@ -24,6 +24,11 @@ grep -q "^TERMUX_APP__PACKAGE_NAME=\"$APP_PACKAGE\"" scripts/properties.sh
 # nano-editor.org times out from CI runners; GNU's mirror serves the identical tarball (same SHA-256).
 sed -i 's|^TERMUX_PKG_SRCURL="https://nano-editor.org/dist/latest/|TERMUX_PKG_SRCURL="https://ftp.gnu.org/gnu/nano/|' packages/nano/build.sh
 
+# A development JDK needs no sound output: alsa-plugins pulls in pulseaudio, which fails to
+# configure without -i (libsndfile is not found). Keep alsa-lib headers for the JDK build only.
+sed -i 's|, alsa-plugins"|"|' packages/openjdk-17/build.sh
+grep -q 'alsa-plugins' packages/openjdk-17/build.sh && { echo "openjdk-17 patch failed" >&2; exit 1; } || true
+
 # Upstream source hosts are sometimes slow; already-built packages are skipped on a retry.
 retry() { local n; for n in 1 2 3; do "$@" && return 0; echo "[retry] attempt $n failed: $*" >&2; sleep 60; done; return 1; }
 
