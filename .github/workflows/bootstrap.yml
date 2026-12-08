@@ -15,7 +15,7 @@ jobs:
         env:
           BASE_URL: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}
           CI: "true"
-        run: ./fetch_native_tools.sh && ./build.sh
+        run: bash fetch_native_tools.sh && bash build.sh
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag }}
