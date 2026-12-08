@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds dists/stable/main/binary-<arch>/Packages for apt/pool/*.deb and the bootstrap manifest.json
 consumed by Sazande Studio (schema 1, see toolchain/manifest/BootstrapManifest.kt)."""
-import argparse, hashlib, io, json, os, subprocess, tarfile
+import argparse, hashlib, io, json, os, re, subprocess, tarfile
 
 def sha256(path):
     h = hashlib.sha256()
@@ -19,6 +19,11 @@ def main():
     ap.add_argument("--archs", nargs="+", required=True)
     a = ap.parse_args()
     pool = os.path.join(a.out, "apt", "pool")
+    # GitHub release asset names allow only [A-Za-z0-9._-]; it silently rewrites others (e.g. the
+    # epoch colon in "ca-certificates_1:2026..."), which would break Filename in the index.
+    for f in os.listdir(pool):
+        safe = re.sub(r"[^A-Za-z0-9._-]", ".", f)
+        if safe != f: os.replace(os.path.join(pool, f), os.path.join(pool, safe))
     debs = sorted(f for f in os.listdir(pool) if f.endswith(".deb"))
     deb_arch = {"aarch64": "aarch64", "arm": "arm", "x86_64": "x86_64", "i686": "i686"}
     for arch in a.archs:
